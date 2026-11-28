@@ -1,98 +1,251 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useState } from "react";
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Message = {
+  id: string;
+  text: string;
+  sender: "user" | "ai";
+};
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  async function sendMessage() {
+  if (!input.trim()) {
+    return;
+  }
+
+  const userText = input.trim();
+
+  const newMessage: Message = {
+    id: Date.now().toString(),
+    text: userText,
+    sender: "user",
+  };
+
+  setMessages((currentMessages) => [
+    ...currentMessages,
+    newMessage,
+  ]);
+
+  setInput("");
+
+  try {
+    const response = await fetch("http://10.1.10.47:3000/chat", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    messages: [
+      ...messages,
+      newMessage,
+    ],
+  }),
+});
+
+    const data = await response.json();
+
+    const aiMessage: Message = {
+      id: (Date.now() + 1).toString(),
+      text: data.reply ?? "I couldn't get a response.",
+      sender: "ai",
+    };
+
+    setMessages((currentMessages) => [
+      ...currentMessages,
+      aiMessage,
+    ]);
+  } catch (error) {
+    console.error(error);
+
+    const errorMessage: Message = {
+      id: (Date.now() + 1).toString(),
+      text: "I couldn't connect to the AI server.",
+      sender: "ai",
+    };
+
+    setMessages((currentMessages) => [
+      ...currentMessages,
+      errorMessage,
+    ]);
+  }
+}
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Personal AI</Text>
+          <Text style={styles.subtitle}>Your personal assistant</Text>
+        </View>
+
+        {/* Messages */}
+        <FlatList
+          data={messages}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.messageList}
+          renderItem={({ item }) => (
+            <View
+              style={[
+                styles.messageBubble,
+                item.sender === "user"
+                  ? styles.userMessage
+                  : styles.aiMessage,
+              ]}
+            >
+              <Text style={styles.messageText}>{item.text}</Text>
+            </View>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>Hi! 👋</Text>
+
+              <Text style={styles.emptyText}>
+                What can I help you with?
+              </Text>
+            </View>
+          }
+        />
+
+        {/* Message box */}
+        <View style={styles.inputContainer}>
+          <TextInput
+            style={styles.input}
+            placeholder="Message your AI..."
+            placeholderTextColor="#888"
+            value={input}
+            onChangeText={setInput}
+            multiline
+          />
+
+          <Pressable
+            style={styles.sendButton}
+            onPress={sendMessage}
+          >
+            <Text style={styles.sendButtonText}>Send</Text>
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    backgroundColor: "#f5f5f5",
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+
+  header: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e5e5e5",
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+
+  title: {
+    fontSize: 28,
+    fontWeight: "700",
+  },
+
+  subtitle: {
+    marginTop: 3,
+    fontSize: 14,
+    color: "#666",
+  },
+
+  messageList: {
+    flexGrow: 1,
+    padding: 16,
+  },
+
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  emptyTitle: {
+    fontSize: 30,
+    fontWeight: "700",
+  },
+
+  emptyText: {
+    marginTop: 8,
+    fontSize: 17,
+    color: "#666",
+  },
+
+  messageBubble: {
+    maxWidth: "80%",
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    borderRadius: 18,
+    marginBottom: 10,
+  },
+
+  userMessage: {
+    alignSelf: "flex-end",
+    backgroundColor: "#dcdcdc",
+  },
+
+  aiMessage: {
+    alignSelf: "flex-start",
+    backgroundColor: "#ffffff",
+  },
+
+  messageText: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
+
+  inputContainer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    padding: 12,
+    backgroundColor: "#ffffff",
+    borderTopWidth: 1,
+    borderTopColor: "#e5e5e5",
+  },
+
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 120,
+    backgroundColor: "#eeeeee",
+    borderRadius: 22,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    fontSize: 16,
+  },
+
+  sendButton: {
+    marginLeft: 8,
+    backgroundColor: "#222",
+    borderRadius: 22,
+    paddingHorizontal: 17,
+    paddingVertical: 12,
+  },
+
+  sendButtonText: {
+    color: "#ffffff",
+    fontWeight: "600",
   },
 });
